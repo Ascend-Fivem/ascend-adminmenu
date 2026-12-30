@@ -1,6 +1,47 @@
-# qb-adminmenu
+# ascend-adminmenu
 
-![image](https://user-images.githubusercontent.com/57848836/134793591-1ff62665-01e6-4e63-941b-a78dff41ea37.png)
+The admin menu of ascend-base, on ZexM: players, server, vehicles and tools for developers. It comes from qb-adminmenu.
+
+## Needs
+
+ascend-base, ox_lib, ox_inventory and oxmysql (zex_sql), started before it. With ascend-garage, a vehicle can become yours;
+with zex_character, the clothes of a player can be opened.
+
+## In game
+
+`/admin` opens the menu.
+
+| Command | What |
+| --- | --- |
+| `/noclip` | Fly: W A S D, Space up, Ctrl down, Shift faster. It ends on the ground below. |
+| `/blips`, `/names` | The players on the map, and their names above their heads. |
+| `/fix` | Repairs the vehicle you are in. |
+| `/admincar` | The vehicle you are in becomes yours, with what is in its trunk. |
+| `/setmodel <model> [id]` | Another character. A wrong name shows those close to it. |
+| `/setammo <amount>` | Ammunition for the weapon in your hands. |
+| `/showcoords`, `/vector2`, `/vector3`, `/vector4`, `/heading` | Where you are. A command can't always fill the clipboard: the text is in the F8 console too. |
+| `/report <message>` | Everybody: a message to the staff. |
+| `/reportr <id> <message>`, `/reporttoggle`, `/staffchat <message>` | The staff. |
+| `/warn <id> <reason>`, `/checkwarns <id> [number]`, `/delwarn <id> <number>` | Warnings, kept in the table `player_warns`. |
+| `/kickall <reason>` | Everybody leaves (god). |
+
+`/car`, `/dv`, `/tp`, `/revive` and `/coords` are commands of ascend-base, `/announce` is one of the chat.
+
+## Settings
+
+`config.lua`: the rank each action asks for, the speed of noclip, the weathers, the lengths of the bans.
+
+- A rank given in the menu lasts until the player leaves. For always, write it in `server.cfg`.
+- `banCheaters`: a player whose game asks for an action of this menu without ever having had the right to it is banned.
+- The texts are in `locales`. A text that a language doesn't have is shown in English.
+
+## Not on ZexM
+
+- Max car mods and `/setspeed`: the functions of the game they need are turned off on ZexM.
+- `/givenuifocus`: a page can't be given the mouse from outside.
+- The snow and Halloween weathers.
+- The names of objects and characters in the entity view: `entityhashes/entity.lua` has those of GTA V and is not loaded. The
+  vehicles have their names, the rest shows its number.
 
 # License
 

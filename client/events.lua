@@ -1,162 +1,79 @@
--- Variables
+-- What the server, and the commands, ask this game to do.
 
-local blockedPeds = {
-    'mp_m_freemode_01',
-    'mp_f_freemode_01',
-    'tony',
-    'g_m_m_chigoon_02_m',
-    'u_m_m_jesus_01',
-    'a_m_y_stbla_m',
-    'ig_terry_m',
-    'a_m_m_ktown_m',
-    'a_m_y_skater_m',
-    'u_m_y_coop',
-    'ig_car3guy1_m',
-}
+local Blips = require 'client.blipsnames'
+local Body = require 'client.body'
+local Copy = require 'client.copy'
+local Developer = require 'client.developer'
+local Menu = require 'client.menu'
+local Noclip = require 'client.noclip'
+local Spectate = require 'client.spectate'
+local Vehicles = require 'client.vehicles'
 
-local lastSpectateCoord = nil
-local isSpectating = false
+local Ascend = exports['ascend-base']:GetCoreObject({ 'Functions' })
 
--- Events
+local MODEL_TIMEOUT = 10000 -- milliseconds
 
-RegisterNetEvent('ascend-admin:client:spectate', function(targetPed)
-    Ascend.Functions.TriggerCallback('ascend-admin:isAdmin', function(isAdmin)
-        if not isAdmin then return end
-        local myPed = PlayerPedId()
-        local targetplayer = GetPlayerFromServerId(targetPed)
-        local target = GetPlayerPed(targetplayer)
-        if not isSpectating then
-            isSpectating = true
-            SetEntityVisible(myPed, false)                  -- Set invisible
-            SetEntityCollision(myPed, false, false)         -- Set collision
-            SetEntityInvincible(myPed, true)                -- Set invincible
-            NetworkSetEntityInvisibleToNetwork(myPed, true) -- Set invisibility
-            lastSpectateCoord = GetEntityCoords(myPed)      -- save my last coords
-            NetworkSetInSpectatorMode(true, target)         -- Enter Spectate Mode
-        else
-            isSpectating = false
-            NetworkSetInSpectatorMode(false, target)         -- Remove From Spectate Mode
-            NetworkSetEntityInvisibleToNetwork(myPed, false) -- Set Visible
-            SetEntityCollision(myPed, true, true)            -- Set collision
-            SetEntityCoords(myPed, lastSpectateCoord)        -- Return Me To My Coords
-            SetEntityVisible(myPed, true)                    -- Remove invisible
-            SetEntityInvincible(myPed, false)                -- Remove godmode
-            lastSpectateCoord = nil                          -- Reset Last Saved Coords
-        end
-    end)
+-- Commands ------------------------------------------------------------------------------------------
+
+RegisterNetEvent('ascend-admin:client:toggleBlips', function() Blips.toggle('blips') end)
+RegisterNetEvent('ascend-admin:client:toggleNames', function() Blips.toggle('names') end)
+RegisterNetEvent('ascend-admin:client:ToggleNoClip', function() Noclip.toggle() end)
+RegisterNetEvent('ascend-admin:client:ToggleCoords', function() Developer.toggleCoords() end)
+RegisterNetEvent('ascend-admin:client:SaveCar', function() Vehicles.claim() end)
+RegisterNetEvent('ascend-admin:client:copyToClipboard', function(kind) Copy.place(kind) end)
+
+-- An admin does something to this player ------------------------------------------------------------
+
+RegisterNetEvent('ascend-admin:client:kill', function()
+    Body.set('god', false)
+    SetEntityInvincible(cache.ped, false)
+    SetEntityHealth(cache.ped, 0)
 end)
 
-RegisterNetEvent('ascend-admin:client:SendReport', function(name, src, msg)
-    TriggerServerEvent('ascend-admin:server:SendReport', name, src, msg)
+RegisterNetEvent('ascend-admin:client:freeze', function(isFrozen)
+    Body.set('frozen', isFrozen)
+    Ascend.Functions.Notify(Lang:t(isFrozen and 'info.frozen_by_staff' or 'info.unfrozen_by_staff'))
 end)
 
-local function getVehicleFromVehList(hash)
-    for _, v in pairs(Ascend.Shared.Vehicles) do
-        if hash == v.hash then
-            return v.model
-        end
-    end
+RegisterNetEvent('ascend-admin:client:SetModel', function(name)
+    local model = joaat(name)
+    local stop = GetGameTimer() + MODEL_TIMEOUT
+
+    RequestModel(model)
+    while not HasModelLoaded(model) and GetGameTimer() < stop do Wait(50) end
+
+    if not HasModelLoaded(model) then return Ascend.Functions.Notify(Lang:t('error.look_failed'), 'error') end
+
+    SetPlayerModel(PlayerId(), model)
+    SetModelAsNoLongerNeeded(model)
+end)
+
+-- The end -------------------------------------------------------------------------------------------
+
+---Everything the menu has turned on. An admin who has frozen this player is another matter.
+local function stop()
+    Menu.close()
+    Noclip.stop()
+    Spectate.stop()
+    Developer.stop()
+    Blips.set('blips', false)
+    Blips.set('names', false)
+    Body.set('god', false)
+
+    if not Body.has('invisible') then return end
+
+    Body.set('invisible', false)
+    lib.callback.await('ascend-admin:invisible', false, false)
 end
 
+RegisterNetEvent('ascend-admin:client:stop', stop)
+RegisterNetEvent('Ascend:Client:OnPlayerUnload', stop)
 
+AddEventHandler('onResourceStop', function(resource)
+    if resource ~= cache.resource then return end
 
-RegisterNetEvent('ascend-admin:client:SaveCar', function()
-    Ascend.Functions.TriggerCallback('ascend-admin:isAdmin', function(isAdmin)
-        if not isAdmin then return end
-        local ped = PlayerPedId()
-        local veh = GetVehiclePedIsIn(ped)
-
-        if veh ~= nil and veh ~= 0 then
-            local plate = Ascend.Functions.GetPlate(veh)
-            local props = Ascend.Functions.GetVehicleProperties(veh)
-            local hash = props.model
-            local vehname = getVehicleFromVehList(hash)
-            if Ascend.Shared.Vehicles[vehname] ~= nil and next(Ascend.Shared.Vehicles[vehname]) ~= nil then
-                TriggerServerEvent('ascend-admin:server:SaveCar', props, Ascend.Shared.Vehicles[vehname], GetHashKey(veh), plate)
-            else
-                Ascend.Functions.Notify(Lang:t('error.no_store_vehicle_garage'), 'error')
-            end
-        else
-            Ascend.Functions.Notify(Lang:t('error.no_vehicle'), 'error')
-        end
-    end)
-end)
-
-local function LoadPlayerModel(skin)
-    RequestModel(skin)
-    while not HasModelLoaded(skin) do
-        Wait(0)
-    end
-end
-
-local function isPedAllowedRandom(skin)
-    local retval = false
-    for _, v in pairs(blockedPeds) do
-        if v ~= skin then
-            retval = true
-        end
-    end
-    return retval
-end
-
-RegisterNetEvent('ascend-admin:client:SetModel', function(skin)
-    Ascend.Functions.TriggerCallback('ascend-admin:isAdmin', function(isAdmin)
-        if not isAdmin then return end
-        local ped = PlayerPedId()
-        local model = GetHashKey(skin)
-        SetEntityInvincible(ped, true)
-
-        if IsModelInCdimage(model) and IsModelValid(model) then
-            LoadPlayerModel(model)
-            SetPlayerModel(PlayerId(), model)
-
-            if isPedAllowedRandom(skin) then
-                SetPedRandomComponentVariation(ped, true)
-            end
-
-            SetModelAsNoLongerNeeded(model)
-        end
-        SetEntityInvincible(ped, false)
-    end)
-end)
-
-RegisterNetEvent('ascend-admin:client:SetSpeed', function(speed)
-    Ascend.Functions.TriggerCallback('ascend-admin:isAdmin', function(isAdmin)
-        if not isAdmin then return end
-        local ped = PlayerId()
-        if speed == 'fast' then
-            SetRunSprintMultiplierForPlayer(ped, 1.49)
-            SetSwimMultiplierForPlayer(ped, 1.49)
-        else
-            SetRunSprintMultiplierForPlayer(ped, 1.0)
-            SetSwimMultiplierForPlayer(ped, 1.0)
-        end
-    end)
-end)
-
-RegisterNetEvent('ascend-admin:client:GiveNuiFocus', function(focus, mouse)
-    SetNuiFocus(focus, mouse)
-end)
-
-local performanceModIndices = { 11, 12, 13, 15, 16 }
-function PerformanceUpgradeVehicle(vehicle, customWheels)
-    customWheels = customWheels or false
-    local max
-    if DoesEntityExist(vehicle) and IsEntityAVehicle(vehicle) then
-        SetVehicleModKit(vehicle, 0)
-        for _, modType in ipairs(performanceModIndices) do
-            max = GetNumVehicleMods(vehicle, tonumber(modType)) - 1
-            SetVehicleMod(vehicle, modType, max, customWheels)
-        end
-        ToggleVehicleMod(vehicle, 18, true) -- Turbo
-        SetVehicleFixed(vehicle)
-    end
-end
-
-RegisterNetEvent('ascend-admin:client:maxmodVehicle', function()
-    Ascend.Functions.TriggerCallback('ascend-admin:isAdmin', function(isAdmin)
-        if not isAdmin then return end
-        local vehicle = GetVehiclePedIsIn(PlayerPedId())
-        PerformanceUpgradeVehicle(vehicle)
-    end)
+    Menu.close()
+    Blips.set('blips', false)
+    Blips.set('names', false)
+    Body.reset()
 end)
